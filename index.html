@@ -102,13 +102,35 @@
     position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
     font-size: 15px; pointer-events: none;
   }
+  @supports (height: 100dvh) { body { height: 100dvh; } }
+  /* Телефон: шапка, список и карточка — тонкие полоски, кнопки — одна строка с прокруткой,
+     всё остальное место — под 3D. */
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
-    nav { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+    header { padding: 8px 12px; }
+    header h1 { font-size: 16px; }
+    header p { display: none; }
+    nav { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 8px; scrollbar-width: none; }
+    nav::-webkit-scrollbar { display: none; }
     nav h2 { display: none; }
-    nav button { width: auto; flex: 0 0 auto; }
+    nav button { width: auto; flex: 0 0 auto; font-size: 13px; padding: 6px 10px; }
     #parts { display: none; }
-    #info { right: 16px; max-width: none; }
+    .card { border-radius: 12px; box-shadow: 0 3px 12px rgba(60, 30, 120, 0.08); }
+    #info {
+      top: 8px; left: 8px; right: 8px; max-width: none; padding: 8px 12px;
+      display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+    }
+    #info h3 { font-size: 17px; margin: 0 !important; }
+    #info .en, #info .note, #info details { display: none; }
+    #info .stats { margin: 0 0 0 auto; gap: 10px; font-size: 10px; color: var(--muted); }
+    #info .stats b { font-size: 13px; color: var(--ink); }
+    #tools {
+      left: 8px; right: 8px; bottom: 8px; transform: none; padding: 6px;
+      flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none;
+    }
+    #tools::-webkit-scrollbar { display: none; }
+    #tools button { flex: 0 0 auto; font-size: 12px; padding: 7px 10px; }
+    #labels div { font-size: 10px; padding: 2px 6px; }
   }
 </style>
 <script type="importmap">
@@ -121,7 +143,7 @@
 <body>
 <header>
   <h1>Портальные уроды · <span>3D-витрина</span></h1>
-  <p>Левая кнопка мыши — вращать · колесо — ближе/дальше · правая кнопка — сдвинуть</p>
+  <p>Левая кнопка мыши — вращать · колесо — ближе/дальше · правая кнопка — сдвинуть · на телефоне: один палец — вращать, два — ближе</p>
 </header>
 <nav id="list" aria-label="Монстры"></nav>
 <main>
@@ -256,7 +278,10 @@ function frame(view) {
   const target = box.getCenter(new THREE.Vector3());
   target.y = s.y * 0.45;
   const radius = Math.max(s.x, s.y, s.z) * 0.62 + 0.5;
-  const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.aspect < 1 ? 1.5 : 1.05);
+  // На узком экране (телефон) влезать должно по ширине: берём меньший из углов обзора.
+  const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  const half = Math.min(vHalf, Math.atan(Math.tan(vHalf) * camera.aspect));
+  const dist = radius / Math.sin(half) * 1.05;
   const dirs = {
     three: new THREE.Vector3(-0.55, 0.38, 1),
     front: new THREE.Vector3(0, 0.12, 1),
