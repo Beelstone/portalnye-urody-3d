@@ -68,7 +68,16 @@
     position: absolute; background: rgba(255,255,255,0.92); border: 1px solid var(--line);
     border-radius: 16px; padding: 14px 16px; box-shadow: 0 6px 24px rgba(60, 30, 120, 0.08);
   }
-  #info { top: 16px; left: 16px; max-width: 320px; }
+  #info { top: 16px; left: 16px; max-width: 320px; padding-right: 40px; }
+  #info .close {
+    position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 9px;
+    background: transparent; color: var(--muted); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
+  }
+  #info .close:hover { background: var(--accent-soft); color: var(--ink); }
+  #showInfo {
+    top: 16px; left: 16px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 500;
+    color: var(--ink); cursor: pointer;
+  }
   #info h3 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.1; }
   #info .en { color: var(--muted); font-size: 13px; margin-top: 2px; }
   #info .stats { display: flex; gap: 14px; margin-top: 10px; font-size: 13px; }
@@ -121,6 +130,9 @@
       display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
     }
     #info h3 { font-size: 17px; margin: 0 !important; }
+    #info { padding-right: 40px; }
+    #info .close { top: 50%; transform: translateY(-50%); }
+    #showInfo { top: 8px; left: 8px; padding: 6px 10px; font-size: 12px; }
     #info .en, #info .note, #info details { display: none; }
     #info .stats { margin: 0 0 0 auto; gap: 10px; font-size: 10px; color: var(--muted); }
     #info .stats b { font-size: 13px; color: var(--ink); }
@@ -151,6 +163,7 @@
   <div id="labels"></div>
   <div id="status">Загрузка…</div>
   <div class="card" id="info" hidden></div>
+  <button class="card" id="showInfo" hidden>ⓘ Показать описание</button>
   <div class="card" id="parts" hidden><h4>Части модели</h4><div id="partList"></div></div>
   <div class="card" id="tools">
     <button id="bSpin" aria-pressed="true">Крутится сам</button>
@@ -452,14 +465,25 @@ async function show(id) {
   });
 }
 
+// Описание можно спрятать крестиком и вернуть кнопкой «Показать описание».
+let infoHidden = false;
+const CLOSE = `<button class="close" aria-label="Скрыть описание" title="Скрыть">×</button>`;
+function setInfoHidden(on) {
+  infoHidden = on;
+  document.getElementById("info").hidden = on;
+  document.getElementById("showInfo").hidden = !on;
+}
+document.getElementById("info").addEventListener("click", e => { if (e.target.closest(".close")) setInfoHidden(true); });
+document.getElementById("showInfo").addEventListener("click", () => setInfoHidden(false));
+
 function renderInfo(entry, st) {
   const [id, ru, en, rarity] = entry;
   const [rName, rColor] = RARITY[rarity];
   const el = document.getElementById("info");
-  el.hidden = false;
+  setInfoHidden(infoHidden);
   if (st.kind === "map") {
     const notes = (st.notes || []).map(n => `<li>${n}</li>`).join("");
-    el.innerHTML = `
+    el.innerHTML = `${CLOSE}
       <span class="chip" style="background:${rColor}">Карта · черновик</span>
       <h3 style="margin-top:8px">${ru}</h3>
       <div class="en">${en} · <code>${st.zone}</code></div>
@@ -472,7 +496,7 @@ function renderInfo(entry, st) {
       <div class="note">Серая фигурка — игрок (5 studs). «Как игрок» — посмотреть с его высоты.</div>`;
     return;
   }
-  el.innerHTML = `
+  el.innerHTML = `${CLOSE}
     <span class="chip" style="background:${rColor}">${rName}</span>
     <h3 style="margin-top:8px">${ru}</h3>
     <div class="en">${en} · <code>${id}</code></div>
