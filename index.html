@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Портальные уроды — 3D-витрина</title>
+<meta name="claude:search" content="3D-витрина монстров и черновой карты игры «Портальные уроды»: каждую модель можно вращать мышкой, приближать и рассматривать со всех сторон. Слева список: карта (хаб, Желейный мир, Мир наоборот) и монстры по измерениям, справа части модели, которые можно скрывать, и фигурка игрока для сравнения роста. Похоже на просмотрщик 3D-моделей, галерею персонажей или макет игрового уровня.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+  :root {
+    --bg: #f3eeff;
+    --panel: #ffffff;
+    --ink: #2b2540;
+    --muted: #7a7194;
+    --line: #e4dcf7;
+    --accent: #7b4dff;
+    --accent-soft: #efe8ff;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Rubik", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    grid-column: 1 / -1;
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 14px 20px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+  header h1 span { color: var(--accent); }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  nav {
+    overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line);
+    padding: 10px 10px 24px;
+  }
+  nav h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+    margin: 16px 10px 6px; font-weight: 700;
+  }
+  nav button {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink);
+    font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  }
+  nav button:hover:not(:disabled) { background: var(--accent-soft); }
+  nav button[aria-current="true"] { background: var(--accent); color: #fff; }
+  nav button[aria-current="true"] .chip { background: rgba(255,255,255,0.25); color: #fff; }
+  nav button:disabled { color: #b7afcc; cursor: default; }
+  .chip {
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+    white-space: nowrap; color: #fff;
+  }
+  nav button:disabled .chip { background: #ece7f7 !important; color: #b7afcc; }
+  main { position: relative; min-width: 0; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+  .card {
+    position: absolute; background: rgba(255,255,255,0.92); border: 1px solid var(--line);
+    border-radius: 16px; padding: 14px 16px; box-shadow: 0 6px 24px rgba(60, 30, 120, 0.08);
+  }
+  #info { top: 16px; left: 16px; max-width: 320px; }
+  #info h3 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.1; }
+  #info .en { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  #info .stats { display: flex; gap: 14px; margin-top: 10px; font-size: 13px; }
+  #info .stats b { display: block; font-size: 18px; }
+  #info .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  #parts { top: 16px; right: 16px; width: 190px; }
+  #parts h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  #parts label { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 3px 0; cursor: pointer; }
+  #parts .sw { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); }
+  #tools {
+    bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; justify-content: center;
+  }
+  #tools button {
+    font: inherit; font-size: 13px; font-weight: 500; border: 1px solid var(--line);
+    background: #fff; color: var(--ink); border-radius: 10px; padding: 7px 12px; cursor: pointer;
+  }
+  #tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #info details { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  #info summary { cursor: pointer; font-weight: 500; color: var(--ink); }
+  #info ul { margin: 4px 0 0; padding-left: 18px; }
+  #info li { margin: 3px 0; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #labels div {
+    position: absolute; transform: translate(-50%, -100%); white-space: nowrap;
+    font-size: 12px; font-weight: 500; color: var(--ink); background: rgba(255,255,255,0.88);
+    border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px;
+    box-shadow: 0 2px 8px rgba(60, 30, 120, 0.12);
+  }
+  #status {
+    position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
+    font-size: 15px; pointer-events: none;
+  }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+    nav { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+    nav h2 { display: none; }
+    nav button { width: auto; flex: 0 0 auto; }
+    #parts { display: none; }
+    #info { right: 16px; max-width: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>Портальные уроды · <span>3D-витрина</span></h1>
+  <p>Левая кнопка мыши — вращать · колесо — ближе/дальше · правая кнопка — сдвинуть</p>
+</header>
+<nav id="list" aria-label="Монстры"></nav>
+<main>
+  <canvas id="view" tabindex="0" aria-label="3D-модель монстра"></canvas>
+  <div id="labels"></div>
+  <div id="status">Загрузка…</div>
+  <div class="card" id="info" hidden></div>
+  <div class="card" id="parts" hidden><h4>Части модели</h4><div id="partList"></div></div>
+  <div class="card" id="tools">
+    <button id="bSpin" aria-pressed="true">Крутится сам</button>
+    <button id="bFront">Спереди</button>
+    <button id="bSide">Сбоку</button>
+    <button id="bBack">Сзади</button>
+    <button id="bTop">Сверху</button>
+    <button id="bEye" hidden>Как игрок</button>
+    <button id="bPlayer" aria-pressed="true">Игрок для масштаба</button>
+    <button id="bLabels" aria-pressed="true" hidden>Подписи</button>
+    <button id="bWire" aria-pressed="false">Каркас</button>
+  </div>
+</main>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const RARITY = {
+  Common: ["Обычный", "#9aa5b1"],
+  Rare: ["Редкий", "#4f8df5"],
+  Epic: ["Эпический", "#a05cf0"],
+  Legendary: ["Легендарный", "#f0a92b"],
+  Secret: ["Секретный", "#ff4fa3"],
+  Boss: ["Босс", "#ff5d5d"],
+  Zone: ["Зона", "#2fb88a"],
+};
+const GROUPS = [
+  ["Карта (черновик)", [
+    ["map-Hub", "Хаб", "Hub", "Zone"],
+    ["map-JellyWorld", "Желейный мир", "Jelly World", "Zone"],
+    ["map-FlipWorld", "Мир наоборот", "Flip World", "Zone"],
+  ]],
+  ["Желейный мир", [
+    ["Pupyrchik", "Пупырчик", "Poppy Bubble", "Common"],
+    ["Noskozavr", "Носкозавр", "Sockosaurus", "Common"],
+    ["GummySlipper", "Мармеладный Тапок", "Gummy Slipper", "Common"],
+    ["ToasterHippo", "Тостер-Бегемот", "Toaster Hippo", "Rare"],
+    ["BatonKnight", "Батон-Рыцарь", "Sir Loaf", "Epic"],
+    ["GreatPelmen", "Великий Пельмень", "The Great Dumpling", "Legendary"],
+  ]],
+  ["Мир наоборот", [
+    ["UpsideGoose", "Перевёрнутый Гусь", "Upside Goose", "Common"],
+    ["HugNightstand", "Тумбочка-Обнимашка", "Huggy Drawer", "Common"],
+    ["GrumpCloud", "Облако-Ворчун", "Grumpy Cloud", "Rare"],
+    ["LampSage", "Лампа-Философ", "Lamp Philosopher", "Epic"],
+    ["LiftCat", "Кот-Лифт", "Elevator Cat", "Legendary"],
+    ["Glitch", "Глюк", "Glitch", "Secret"],
+  ]],
+  ["Боссы", [
+    ["JellyKing", "Король Холодец", "King Jiggle", "Boss"],
+    ["TopsyTurvy", "Вверхтормашка", "Topsy Turvy", "Boss"],
+  ]],
+];
+const PART_NAMES = {
+  Body: "Тело", Eyes: "Глаза", Pupils: "Зрачки и рот", Cheeks: "Щёки", Bubbles: "Пупырки",
+  Toothpicks: "Зубочистки", Stripes: "Полоски", Patches: "Пятка и мысок", Clothespins: "Прищепки",
+};
+
+// ---------- сцена
+const canvas = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#f3eeff");
+scene.fog = new THREE.Fog("#f3eeff", 60, 140);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 4000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.6;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+scene.add(new THREE.HemisphereLight("#ffffff", "#d9ccf5", 1.6));
+const sun = new THREE.DirectionalLight("#ffffff", 2.4);
+sun.position.set(-8, 16, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
+scene.add(sun);
+const fill = new THREE.DirectionalLight("#fff3e6", 0.8);
+fill.position.set(10, 6, -6);
+scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 64), new THREE.MeshStandardMaterial({ color: "#e9e1fa", roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(40, 40, "#c9bdea", "#ddd3f5"); // клетка = 1 stud
+grid.position.y = 0.002;
+scene.add(grid);
+
+// Игрок Roblox для масштаба: примерно 5 studs ростом.
+const player = new THREE.Group();
+const pm = new THREE.MeshStandardMaterial({ color: "#b8b1c9", roughness: 0.8, transparent: true, opacity: 0.85 });
+const blk = (w, h, d, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pm); m.position.set(x, y, 0); m.castShadow = true; player.add(m); };
+blk(0.9, 2, 1, -0.5, 1); blk(0.9, 2, 1, 0.5, 1);
+blk(2, 2, 1, 0, 3);
+blk(0.9, 2, 1, -1.45, 3); blk(0.9, 2, 1, 1.45, 3);
+const head = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.1, 20), pm);
+head.position.y = 4.6; head.castShadow = true; player.add(head);
+scene.add(player);
+
+let current = null; // { id, root, size }
+let wire = false;
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+function frame(view) {
+  if (!current) return;
+  if (current.map) return frameMap(view);
+  const box = new THREE.Box3().setFromObject(current.root);
+  if (player.visible) box.union(new THREE.Box3().setFromObject(player));
+  const s = box.getSize(new THREE.Vector3());
+  const target = box.getCenter(new THREE.Vector3());
+  target.y = s.y * 0.45;
+  const radius = Math.max(s.x, s.y, s.z) * 0.62 + 0.5;
+  const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.aspect < 1 ? 1.5 : 1.05);
+  const dirs = {
+    three: new THREE.Vector3(-0.55, 0.38, 1),
+    front: new THREE.Vector3(0, 0.12, 1),
+    side: new THREE.Vector3(-1, 0.12, 0),
+    back: new THREE.Vector3(0, 0.15, -1),
+    top: new THREE.Vector3(0, 1, 0.02),
+  };
+  camera.position.copy(target).addScaledVector(dirs[view].normalize(), dist);
+  controls.target.copy(target);
+  controls.update();
+}
+
+// Зона карты: камера смотрит на всю зону; «Как игрок» — с высоты игрока.
+function frameMap(view) {
+  const s = current.size;
+  const radius = Math.max(s.x, s.z) * 0.5;
+  const target = new THREE.Vector3(0, Math.min(s.y * 0.08, 8), 0);
+  if (view === "eye") {
+    const look = new THREE.Vector3(...current.stats.playerLook);
+    const dir = look.clone().sub(player.position).setY(0).normalize();
+    camera.position.copy(player.position).addScaledVector(dir, -16).setY(player.position.y + 9);
+    controls.target.copy(player.position).addScaledVector(dir, 40).setY(player.position.y + 5);
+    controls.update();
+    return;
+  }
+  const dirs = {
+    three: new THREE.Vector3(-0.5, 0.95, 1),
+    front: new THREE.Vector3(0, 0.35, 1),
+    side: new THREE.Vector3(-1, 0.35, 0),
+    back: new THREE.Vector3(0, 0.4, -1),
+    top: new THREE.Vector3(0, 1, 0.02),
+  };
+  const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.aspect < 1 ? 1.45 : 0.95);
+  camera.position.copy(target).addScaledVector(dirs[view].normalize(), dist);
+  controls.target.copy(target);
+  controls.update();
+}
+
+// Обстановка: для монстров — светлый пол с клеткой, для карты — небо зоны и тени на всю зону.
+function setStage(st) {
+  const map = st && st.kind === "map";
+  ground.visible = !map;
+  grid.visible = !map;
+  const sky = new THREE.Color(map ? st.sky : "#f3eeff");
+  scene.background = sky;
+  if (map) {
+    const r = Math.max(st.size[0], st.size[1]) * 0.5;
+    scene.fog = new THREE.Fog(sky, r * 3, r * 7);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 4 });
+    sun.position.set(-0.6 * r, 1.4 * r, 0.8 * r);
+    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.bias = -0.0005;
+    controls.autoRotateSpeed = 0.5;
+  } else {
+    scene.fog = new THREE.Fog(sky, 60, 140);
+    Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
+    sun.position.set(-8, 16, 10);
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = 0;
+    controls.autoRotateSpeed = 1.6;
+  }
+  sun.shadow.map?.dispose();
+  sun.shadow.map = null;
+  sun.shadow.camera.updateProjectionMatrix();
+  document.getElementById("bEye").hidden = !map;
+  document.getElementById("bLabels").hidden = !map;
+}
+
+// Подписи на карте: HTML-таблички над точками зоны.
+let labelEls = [];
+let labelsOn = true;
+function setLabels(list) {
+  const box = document.getElementById("labels");
+  box.innerHTML = "";
+  labelEls = (list || []).map(l => {
+    const el = document.createElement("div");
+    el.textContent = l.text;
+    box.append(el);
+    return { el, pos: new THREE.Vector3(...l.pos) };
+  });
+}
+const tmpV = new THREE.Vector3();
+function updateLabels() {
+  const box = document.getElementById("labels");
+  box.hidden = !labelsOn || !labelEls.length;
+  if (box.hidden) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  for (const { el, pos } of labelEls) {
+    tmpV.copy(pos).project(camera);
+    const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
+    el.style.display = vis ? "" : "none";
+    if (vis) el.style.left = `${(tmpV.x + 1) / 2 * w}px`, el.style.top = `${(1 - tmpV.y) / 2 * h}px`;
+  }
+}
+
+// ---------- загрузка моделей
+const loader = new GLTFLoader();
+const stats = {};
+
+async function loadStats(id) {
+  try {
+    const r = await fetch(`models/${id}.json`);
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+}
+
+// models/index.json — справка по всем моделям без самих моделей (кладёт pack.py).
+async function loadIndex() {
+  try {
+    const r = await fetch("models/index.json");
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+}
+
+let showing = 0;
+async function show(id) {
+  const ticket = ++showing;
+  const entry = GROUPS.flatMap(g => g[1]).find(e => e[0] === id);
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", String(b.dataset.id === id)));
+  document.getElementById("status").textContent = "Загрузка…";
+  document.getElementById("status").hidden = false;
+  if (!stats[id].glb) {
+    const full = await loadStats(id);
+    if (ticket !== showing) return;
+    if (!full?.glb) { document.getElementById("status").textContent = "Не удалось загрузить модель"; return; }
+    stats[id] = full;
+  }
+  // Модель лежит внутри models/<id>.json в поле glb (base64).
+  const bytes = Uint8Array.from(atob(stats[id].glb), ch => ch.charCodeAt(0));
+  loader.parse(bytes.buffer, "", gltf => {
+    if (ticket !== showing) return;
+    if (current) scene.remove(current.root);
+    const root = gltf.scene;
+    const parts = [];
+    root.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.material.wireframe = wire;
+        parts.push(o);
+      }
+    });
+    const st = stats[id];
+    const map = st.kind === "map";
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    if (!map) root.position.y -= box.min.y; // у карты пол уже на высоте 0
+    scene.add(root);
+    current = { id, root, size, map, stats: st };
+    setStage(st);
+    if (map) {
+      player.position.set(...st.player);
+      player.lookAt(new THREE.Vector3(...st.playerLook).setY(st.player[1]));
+    } else {
+      player.position.set(size.x / 2 + 2.2, 0, 0);
+      player.rotation.set(0, 0, 0);
+    }
+    setLabels(map ? st.labels : []);
+    frame("three");
+    document.getElementById("status").hidden = true;
+    renderInfo(entry, st);
+    renderParts(parts, st.partNames);
+    history.replaceState(null, "", "#" + id);
+  }, () => {
+    document.getElementById("status").textContent = "Не удалось загрузить модель";
+  });
+}
+
+function renderInfo(entry, st) {
+  const [id, ru, en, rarity] = entry;
+  const [rName, rColor] = RARITY[rarity];
+  const el = document.getElementById("info");
+  el.hidden = false;
+  if (st.kind === "map") {
+    const notes = (st.notes || []).map(n => `<li>${n}</li>`).join("");
+    el.innerHTML = `
+      <span class="chip" style="background:${rColor}">Карта · черновик</span>
+      <h3 style="margin-top:8px">${ru}</h3>
+      <div class="en">${en} · <code>${st.zone}</code></div>
+      <div class="stats">
+        <div><b>${Math.round(st.size[0])}×${Math.round(st.size[1])}</b>studs</div>
+        <div><b>${st.triangles.toLocaleString("ru")}</b>треугольников</div>
+        <div><b>${(st.glbBytes / 1048576).toFixed(1)}</b>МБ</div>
+      </div>
+      <details ${innerWidth > 1100 ? "open" : ""}><summary>Что где</summary><ul>${notes}</ul></details>
+      <div class="note">Серая фигурка — игрок (5 studs). «Как игрок» — посмотреть с его высоты.</div>`;
+    return;
+  }
+  el.innerHTML = `
+    <span class="chip" style="background:${rColor}">${rName}</span>
+    <h3 style="margin-top:8px">${ru}</h3>
+    <div class="en">${en} · <code>${id}</code></div>
+    <div class="stats">
+      <div><b>${st.height.toFixed(1)}</b>studs ростом</div>
+      <div><b>${st.triangles.toLocaleString("ru")}</b>треугольников</div>
+      <div><b>${st.parts.length}</b>частей</div>
+    </div>
+    <div class="note">Игрок рядом — около 5 studs. Лимит модели — 5 000 треугольников.</div>`;
+}
+
+function renderParts(meshes, names = {}) {
+  const box = document.getElementById("parts");
+  const list = document.getElementById("partList");
+  list.innerHTML = "";
+  const byName = new Map();
+  for (const m of meshes) {
+    const name = (m.parent && m.parent.type === "Group" && m.parent !== current.root ? m.parent.name : m.name).replace(/_\d+$/, "");
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(m);
+  }
+  for (const [name, ms] of byName) {
+    const lab = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.addEventListener("change", () => ms.forEach(m => (m.visible = cb.checked)));
+    const sw = document.createElement("span");
+    sw.className = "sw";
+    sw.style.background = "#" + ms[0].material.color.getHexString(THREE.SRGBColorSpace);
+    lab.append(cb, sw, document.createTextNode(names[name] || PART_NAMES[name] || name));
+    list.append(lab);
+  }
+  box.hidden = byName.size === 0;
+}
+
+// ---------- список
+async function buildList() {
+  const nav = document.getElementById("list");
+  const all = GROUPS.flatMap(g => g[1]);
+  const index = await loadIndex();
+  if (index) {
+    all.forEach(e => { if (index[e[0]]) stats[e[0]] = index[e[0]]; });
+  } else {
+    const got = await Promise.all(all.map(e => loadStats(e[0])));
+    all.forEach((e, i) => { if (got[i]) stats[e[0]] = got[i]; });
+  }
+  for (const [title, items] of GROUPS) {
+    const h = document.createElement("h2");
+    h.textContent = title;
+    nav.append(h);
+    for (const [id, ru, , rarity] of items) {
+      const b = document.createElement("button");
+      b.dataset.id = id;
+      const [rName, rColor] = RARITY[rarity];
+      const ready = !!stats[id];
+      b.disabled = !ready;
+      b.title = ready ? "" : "Модель ещё не готова";
+      b.innerHTML = `<span>${ru}</span><span class="chip" style="background:${rColor}">${ready ? rName : "скоро"}</span>`;
+      b.addEventListener("click", () => show(id));
+      nav.append(b);
+    }
+  }
+  const fromHash = location.hash.slice(1);
+  const first = stats[fromHash] ? fromHash : all.find(e => stats[e[0]])?.[0];
+  if (first) show(first);
+  else document.getElementById("status").textContent = "Пока нет готовых моделей";
+}
+addEventListener("hashchange", () => { const id = location.hash.slice(1); if (stats[id] && id !== current?.id) show(id); });
+
+// ---------- кнопки
+const press = (btn, on) => btn.setAttribute("aria-pressed", String(on));
+const bSpin = document.getElementById("bSpin");
+bSpin.onclick = () => { controls.autoRotate = !controls.autoRotate; press(bSpin, controls.autoRotate); };
+const stopSpin = () => { controls.autoRotate = false; press(bSpin, false); };
+document.getElementById("bFront").onclick = () => { stopSpin(); frame("front"); };
+document.getElementById("bSide").onclick = () => { stopSpin(); frame("side"); };
+document.getElementById("bBack").onclick = () => { stopSpin(); frame("back"); };
+document.getElementById("bTop").onclick = () => { stopSpin(); frame("top"); };
+const bPlayer = document.getElementById("bPlayer");
+bPlayer.onclick = () => { player.visible = !player.visible; press(bPlayer, player.visible); stopSpin(); if (!current?.map) frame("three"); };
+document.getElementById("bEye").onclick = () => { stopSpin(); player.visible = true; press(bPlayer, true); frame("eye"); };
+const bLabels = document.getElementById("bLabels");
+bLabels.onclick = () => { labelsOn = !labelsOn; press(bLabels, labelsOn); };
+const bWire = document.getElementById("bWire");
+bWire.onclick = () => {
+  wire = !wire;
+  press(bWire, wire);
+  current?.root.traverse(o => { if (o.isMesh) o.material.wireframe = wire; });
+};
+canvas.addEventListener("pointerdown", stopSpin);
+
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); updateLabels(); });
+buildList();
+</script>
+</body>
+</html>
