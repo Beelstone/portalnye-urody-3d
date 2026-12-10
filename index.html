@@ -621,7 +621,7 @@ const press = (btn, on) => btn.setAttribute("aria-pressed", String(on));
 // ---------- пробежка по карте
 // Числа как в Roblox: бег 16 studs/с, прыжок на 7,2 studs, тяжесть 196,2. На ступеньку до 3,4 studs
 // фигурка запрыгивает сама (на телефоне в Roblox так же работает автопрыжок).
-const RUN = { speed: 16, gravity: 196.2, jump: 53, step: 3.4, radius: 1.1, trampoline: 150, bouncy: 80, cell: 8 };
+const RUN = { speed: 16, gravity: 196.2, jump: 53, step: 3.4, radius: 1.1, trampoline: 150, bouncy: 80, flip: 122, cell: 8 };
 let run = null;
 const keys = new Set();
 const stickV = { x: 0, y: 0 };
@@ -636,8 +636,10 @@ function buildCollision(root) {
     if (!o.isMesh || !o.visible) return;
     const part = (o.parent && o.parent.type === "Group" && o.parent !== root ? o.parent.name : o.name).replace(/_\d+$/, "");
     const mat = o.material.name || "";
-    if (/Bubble|Bird|Cloud/i.test(part) || /TrampArrow/.test(mat)) return; // летают в воздухе, бегу не мешают
+    // летают в воздухе или прозрачное поле: бегу не мешают
+    if (/Bubble|Bird|GroundCloud/i.test(part) || /TrampArrow|GravField/.test(mat)) return;
     const f = /TrampSkin/.test(mat) ? 1 : /Bouncy/i.test(part) ? 2 : 0;
+    const gravity = /Gravity/i.test(part); // пол участка гравитации: в витрине подбрасывает на его крышу
     const pos = o.geometry.attributes.position, idx = o.geometry.index;
     const count = idx ? idx.count : pos.count;
     for (let i = 0; i < count; i += 3) {
@@ -649,10 +651,11 @@ function buildCollision(root) {
       if (len < 1e-9) continue;
       const t = ny.length;
       tris.push(a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z);
+      const low = gravity && Math.max(a.y, b.y, cc.y) < 2;
       ny.push(n.y / len);
       const flat = Math.hypot(n.x, n.z) || 1;
       nxz.push(n.x / flat, n.z / flat); // куда скатываться с крутого склона
-      flag.push(f);
+      flag.push(low ? 3 : f);
       const x0 = Math.floor(Math.min(a.x, b.x, cc.x) / RUN.cell), x1 = Math.floor(Math.max(a.x, b.x, cc.x) / RUN.cell);
       const z0 = Math.floor(Math.min(a.z, b.z, cc.z) / RUN.cell), z1 = Math.floor(Math.max(a.z, b.z, cc.z) / RUN.cell);
       for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
@@ -803,6 +806,7 @@ function stepRun(dt) {
     if (g && g.y >= p.y - RUN.step) {
       p.y = g.y;
       if (g.flag === 1) { run.vy = RUN.trampoline; run.grounded = false; }
+      else if (g.flag === 3) { run.vy = RUN.flip; run.grounded = false; } // зашёл в квадрат гравитации — подбросило на крышу
       else if (g.flag === 2 && moving) { run.vy = RUN.bouncy; run.grounded = false; }
       else if (jumpHeld || keys.has("Space")) { run.vy = RUN.jump; run.grounded = false; }
     } else run.grounded = false;
@@ -818,6 +822,7 @@ function stepRun(dt) {
       p.y = g.y; run.vy = 0; run.grounded = true;
       if (g.flag === 1) { run.vy = RUN.trampoline; run.grounded = false; }
       else if (g.flag === 2) { run.vy = RUN.bouncy; run.grounded = false; }
+      else if (g.flag === 3) { run.vy = RUN.flip; run.grounded = false; }
     } else p.y = ny;
     if (p.y < -60) resetRun(); // упал за край мира
   }
