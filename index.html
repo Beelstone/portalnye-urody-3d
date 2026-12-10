@@ -199,6 +199,9 @@
   <div class="card" id="runHud" hidden><span>От портала <b id="runDist">0</b> studs</span><span>в пути <b id="runTime">0,0</b> с</span><span>высота <b id="runH">0</b></span><button id="bRunReset">В начало</button></div>
   <div class="card" id="tools">
     <button id="bRun" class="keep" aria-pressed="false" hidden>Побегать</button>
+    <button id="bWearPrev" class="keep" aria-label="Предыдущая шмотка" title="Предыдущая шмотка">◀</button>
+    <button id="bWear" class="keep" aria-pressed="false" title="Надеть следующую шмотку">Шмотка: нет ▶</button>
+    <button id="bWearMon" aria-pressed="true" title="Надевать ту же шмотку и на монстра">И на монстра</button>
     <button id="bSpin" aria-pressed="true">Крутится сам</button>
     <button id="bFront">Спереди</button>
     <button id="bSide">Сбоку</button>
@@ -309,6 +312,86 @@ head.position.y = 4.6; head.castShadow = true; player.add(head);
 scene.add(player);
 
 let current = null; // { id, root, size }
+
+// ---------- шмотки (задача #38): вещь на голову фигурки и на верх монстра
+// models/wear.json кладёт pack.py из blender/exports/wear/. Вещь построена под голову фигурки:
+// макушка в нуле, лицо смотрит в +Z, как у фигурки и у монстров.
+const HEAD_TOP = 5.15;
+const wear = { items: null, at: -1, onMonster: true, cache: {}, spin: [] };
+const wearOnPlayer = new THREE.Group(); wearOnPlayer.position.y = HEAD_TOP; player.add(wearOnPlayer);
+const wearOnMonster = new THREE.Group(); scene.add(wearOnMonster);
+
+async function loadWear() {
+  if (wear.items) return wear.items;
+  try {
+    const r = await fetch("models/wear.json");
+    wear.items = r.ok ? await r.json() : [];
+  } catch { wear.items = []; }
+  return wear.items;
+}
+
+function wearModel(item) {
+  wear.cache[item.id] ||= new Promise(resolve => {
+    const bytes = Uint8Array.from(atob(item.glb), ch => ch.charCodeAt(0));
+    loader.parse(bytes.buffer, "", gltf => {
+      gltf.scene.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      resolve(gltf.scene);
+    }, () => resolve(null));
+  });
+  return wear.cache[item.id];
+}
+
+// Куда надеть вещь на монстра: середина самой верхней части модели, размер — по её ширине.
+function monsterTop(root) {
+  root.updateMatrixWorld(true);
+  const pts = [], v = new THREE.Vector3();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).clone());
+  });
+  let top = -Infinity, low = Infinity;
+  for (const p of pts) { top = Math.max(top, p.y); low = Math.min(low, p.y); }
+  const band = pts.filter(p => p.y > top - (top - low) * 0.1);
+  const box = new THREE.Box3().setFromPoints(band);
+  const width = Math.min(box.max.x - box.min.x, box.max.z - box.min.z);
+  const scale = Math.min(Math.max(width / 1.3, 0.9), (top - low) / 4);
+  return { x: (box.min.x + box.max.x) / 2, y: top, z: (box.min.z + box.max.z) / 2, scale: Math.max(scale, 0.9) };
+}
+
+let wearTicket = 0;
+async function applyWear() {
+  const ticket = ++wearTicket;
+  const item = wear.items?.[wear.at];
+  const bWear = document.getElementById("bWear");
+  bWear.textContent = item ? `Шмотка: ${item.ru} ▶` : "Шмотка: нет ▶";
+  bWear.title = item ? `${item.ru} — ${item.source}` : "Надеть следующую шмотку";
+  press(bWear, !!item);
+  const model = item ? await wearModel(item) : null;
+  if (ticket !== wearTicket) return;
+  wearOnPlayer.clear(); wearOnMonster.clear(); wear.spin = [];
+  if (!model) return;
+  const onPlayer = model.clone(true);
+  wearOnPlayer.add(onPlayer);
+  const copies = [onPlayer];
+  if (wear.onMonster && current && !current.map) {
+    const t = monsterTop(current.root);
+    const onMon = model.clone(true);
+    wearOnMonster.position.set(t.x, t.y - 0.12 * t.scale, t.z);
+    wearOnMonster.scale.setScalar(t.scale);
+    wearOnMonster.add(onMon);
+    copies.push(onMon);
+  }
+  for (const g of copies) g.traverse(o => { if (o.name.startsWith("Spin")) wear.spin.push(o); });
+}
+
+async function stepWear(dir) {
+  const items = await loadWear();
+  if (!items.length) { document.getElementById("bWear").textContent = "Шмоток нет"; return; }
+  const n = items.length + 1; // плюс «ничего не надето»
+  wear.at = ((wear.at + 1 + dir) % n + n) % n - 1;
+  applyWear();
+}
 let wire = false;
 
 function resize() {
@@ -496,6 +579,8 @@ async function show(id) {
     scene.add(root);
     current = { id, root, size, map, stats: st };
     setStage(st);
+    document.getElementById("bWearMon").hidden = map;
+    applyWear();
     if (map) {
       player.position.set(...st.player);
       player.lookAt(new THREE.Vector3(...st.playerLook).setY(st.player[1]));
@@ -879,6 +964,10 @@ bPlayer.onclick = () => { if (run) return; player.visible = !player.visible; pre
 document.getElementById("bEye").onclick = () => { stopSpin(); player.visible = true; press(bPlayer, true); frame("eye"); };
 document.getElementById("bRun").onclick = () => (run ? stopRun() : startRun());
 document.getElementById("bRunReset").onclick = () => { if (run) resetRun(); canvas.focus(); };
+document.getElementById("bWear").onclick = () => stepWear(1);
+document.getElementById("bWearPrev").onclick = () => stepWear(-1);
+const bWearMon = document.getElementById("bWearMon");
+bWearMon.onclick = () => { wear.onMonster = !wear.onMonster; press(bWearMon, wear.onMonster); applyWear(); };
 const bLabels = document.getElementById("bLabels");
 bLabels.onclick = () => { labelsOn = !labelsOn; press(bLabels, labelsOn); };
 const bWire = document.getElementById("bWire");
@@ -893,6 +982,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   // На слабом телефоне кадры редкие: считаем бег кусочками не длиннее 1/30 с, чтобы не проскакивать стены.
   let left = Math.min(clock.getDelta(), 0.15);
+  for (const o of wear.spin) o.rotation.y += left * 14; // пропеллер на кепке
   while (run && current?.col && left > 1e-4) { const dt = Math.min(left, 1 / 30); stepRun(dt); left -= dt; }
   controls.update();
   renderer.render(scene, camera);
