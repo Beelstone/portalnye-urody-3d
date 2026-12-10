@@ -107,6 +107,31 @@
     border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px;
     box-shadow: 0 2px 8px rgba(60, 30, 120, 0.12);
   }
+  /* Пробежка: джойстик, прыжок и счётчик расстояния поверх 3D. */
+  #stick {
+    position: absolute; left: 22px; bottom: 84px; width: 124px; height: 124px; border-radius: 50%;
+    background: rgba(255,255,255,0.5); border: 2px solid rgba(123,77,255,0.35); touch-action: none; cursor: grab;
+  }
+  #stick i {
+    position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+    background: var(--accent); opacity: 0.85; pointer-events: none;
+  }
+  #bJump {
+    position: absolute; right: 22px; bottom: 100px; width: 88px; height: 88px; border-radius: 50%; border: 0;
+    background: var(--accent); color: #fff; font: inherit; font-size: 14px; font-weight: 700; opacity: 0.9;
+    touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+  }
+  #runHud {
+    top: 16px; left: 50%; transform: translateX(-50%); padding: 8px 10px 8px 14px; white-space: nowrap;
+    display: flex; align-items: center; gap: 12px; font-size: 13px;
+  }
+  #runHud b { font-size: 16px; }
+  #runHud button {
+    font: inherit; font-size: 12px; font-weight: 500; border: 1px solid var(--line); background: #fff;
+    color: var(--ink); border-radius: 9px; padding: 5px 9px; cursor: pointer;
+  }
+  main.running #info, main.running #showInfo, main.running #parts,
+  main.running #tools button:not(.keep) { display: none !important; }
   #status {
     position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
     font-size: 15px; pointer-events: none;
@@ -143,6 +168,10 @@
     #tools::-webkit-scrollbar { display: none; }
     #tools button { flex: 0 0 auto; font-size: 12px; padding: 7px 10px; }
     #labels div { font-size: 10px; padding: 2px 6px; }
+    #stick { left: 14px; bottom: 70px; }
+    #bJump { right: 14px; bottom: 86px; width: 80px; height: 80px; }
+    #runHud { top: 8px; font-size: 12px; gap: 8px; }
+    #runHud b { font-size: 14px; }
   }
 </style>
 <script type="importmap">
@@ -155,7 +184,7 @@
 <body>
 <header>
   <h1>Портальные уроды · <span>3D-витрина</span></h1>
-  <p>Левая кнопка мыши — вращать · колесо — ближе/дальше · правая кнопка — сдвинуть · на телефоне: один палец — вращать, два — ближе</p>
+  <p>Левая кнопка мыши — вращать · колесо — ближе/дальше · правая кнопка — сдвинуть · на телефоне: один палец — вращать, два — ближе · на карте: «Побегать» — пробежаться фигуркой (WASD и пробел или джойстик)</p>
 </header>
 <nav id="list" aria-label="Монстры"></nav>
 <main>
@@ -165,7 +194,11 @@
   <div class="card" id="info" hidden></div>
   <button class="card" id="showInfo" hidden>ⓘ Показать описание</button>
   <div class="card" id="parts" hidden><h4>Части модели</h4><div id="partList"></div></div>
+  <div id="stick" hidden><i></i></div>
+  <button id="bJump" hidden>Прыжок</button>
+  <div class="card" id="runHud" hidden><span>От портала <b id="runDist">0</b> studs</span><span>в пути <b id="runTime">0,0</b> с</span><span>высота <b id="runH">0</b></span><button id="bRunReset">В начало</button></div>
   <div class="card" id="tools">
+    <button id="bRun" class="keep" aria-pressed="false" hidden>Побегать</button>
     <button id="bSpin" aria-pressed="true">Крутится сам</button>
     <button id="bFront">Спереди</button>
     <button id="bSide">Сбоку</button>
@@ -173,7 +206,7 @@
     <button id="bTop">Сверху</button>
     <button id="bEye" hidden>Как игрок</button>
     <button id="bPlayer" aria-pressed="true">Игрок для масштаба</button>
-    <button id="bLabels" aria-pressed="true" hidden>Подписи</button>
+    <button id="bLabels" class="keep" aria-pressed="true" hidden>Подписи</button>
     <button id="bWire" aria-pressed="false">Каркас</button>
   </div>
 </main>
@@ -263,9 +296,14 @@ scene.add(grid);
 const player = new THREE.Group();
 const pm = new THREE.MeshStandardMaterial({ color: "#b8b1c9", roughness: 0.8, transparent: true, opacity: 0.85 });
 const blk = (w, h, d, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pm); m.position.set(x, y, 0); m.castShadow = true; player.add(m); };
-blk(0.9, 2, 1, -0.5, 1); blk(0.9, 2, 1, 0.5, 1);
+// Рука или нога: шарнир сверху, чтобы махать ими на бегу.
+const limb = (x, top) => {
+  const g = new THREE.Group(); g.position.set(x, top, 0);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2, 1), pm); m.position.y = -1; m.castShadow = true;
+  g.add(m); player.add(g); return g;
+};
+const limbs = [limb(-0.5, 2), limb(0.5, 2), limb(1.45, 4), limb(-1.45, 4)]; // ноги, потом руки крест-накрест
 blk(2, 2, 1, 0, 3);
-blk(0.9, 2, 1, -1.45, 3); blk(0.9, 2, 1, 1.45, 3);
 const head = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.1, 20), pm);
 head.position.y = 4.6; head.castShadow = true; player.add(head);
 scene.add(player);
@@ -361,6 +399,7 @@ function setStage(st) {
   sun.shadow.camera.updateProjectionMatrix();
   document.getElementById("bEye").hidden = !map;
   document.getElementById("bLabels").hidden = !map;
+  document.getElementById("bRun").hidden = !map;
 }
 
 // Подписи на карте: HTML-таблички над точками зоны.
@@ -373,20 +412,29 @@ function setLabels(list) {
     const el = document.createElement("div");
     el.textContent = l.text;
     box.append(el);
-    return { el, pos: new THREE.Vector3(...l.pos) };
+    return { el, pos: new THREE.Vector3(...l.pos), w: 0, h: 0 };
   });
 }
+addEventListener("resize", () => labelEls.forEach(l => (l.w = 0)));
 const tmpV = new THREE.Vector3();
 function updateLabels() {
   const box = document.getElementById("labels");
   box.hidden = !labelsOn || !labelEls.length;
   if (box.hidden) return;
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  for (const { el, pos } of labelEls) {
-    tmpV.copy(pos).project(camera);
-    const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
-    el.style.display = vis ? "" : "none";
-    if (vis) el.style.left = `${(tmpV.x + 1) / 2 * w}px`, el.style.top = `${(1 - tmpV.y) / 2 * h}px`;
+  // Подписи идут по важности: если новая налезает на уже показанную, прячем её (при приближении появится).
+  const placed = [];
+  for (const l of labelEls) {
+    tmpV.copy(l.pos).project(camera);
+    let vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
+    if (vis) {
+      if (!l.w) { l.el.style.display = ""; l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      const x = (tmpV.x + 1) / 2 * w, y = (1 - tmpV.y) / 2 * h;
+      const r = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
+      vis = !placed.some(p => r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]);
+      if (vis) { placed.push(r); l.el.style.left = `${x}px`; l.el.style.top = `${y}px`; }
+    }
+    l.el.style.display = vis ? "" : "none";
   }
 }
 
@@ -413,6 +461,7 @@ async function loadIndex() {
 
 let showing = 0;
 async function show(id) {
+  stopRun();
   const ticket = ++showing;
   const entry = GROUPS.flatMap(g => g[1]).find(e => e[0] === id);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", String(b.dataset.id === id)));
@@ -493,7 +542,7 @@ function renderInfo(entry, st) {
         <div><b>${(st.glbBytes / 1048576).toFixed(1)}</b>МБ</div>
       </div>
       <details ${innerWidth > 1100 ? "open" : ""}><summary>Что где</summary><ul>${notes}</ul></details>
-      <div class="note">Серая фигурка — игрок (5 studs). «Как игрок» — посмотреть с его высоты.</div>`;
+      <div class="note">Серая фигурка — игрок (5 studs). «Как игрок» — посмотреть с его высоты, «Побегать» — пробежаться по карте.</div>`;
     return;
   }
   el.innerHTML = `${CLOSE}
@@ -569,6 +618,250 @@ addEventListener("hashchange", () => { const id = location.hash.slice(1); if (st
 
 // ---------- кнопки
 const press = (btn, on) => btn.setAttribute("aria-pressed", String(on));
+// ---------- пробежка по карте
+// Числа как в Roblox: бег 16 studs/с, прыжок на 7,2 studs, тяжесть 196,2. На ступеньку до 3,4 studs
+// фигурка запрыгивает сама (на телефоне в Roblox так же работает автопрыжок).
+const RUN = { speed: 16, gravity: 196.2, jump: 53, step: 3.4, radius: 1.1, trampoline: 150, bouncy: 80, cell: 8 };
+let run = null;
+const keys = new Set();
+const stickV = { x: 0, y: 0 };
+let jumpHeld = false;
+
+// Столкновения: все треугольники карты в клетках 8×8 studs, чтобы каждый кадр проверять только соседние.
+function buildCollision(root) {
+  root.updateMatrixWorld(true);
+  const tris = [], ny = [], nxz = [], flag = [], grid = new Map();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3(), n = new THREE.Vector3();
+  root.traverse(o => {
+    if (!o.isMesh || !o.visible) return;
+    const part = (o.parent && o.parent.type === "Group" && o.parent !== root ? o.parent.name : o.name).replace(/_\d+$/, "");
+    const mat = o.material.name || "";
+    if (/Bubble|Bird|Cloud/i.test(part) || /TrampArrow/.test(mat)) return; // летают в воздухе, бегу не мешают
+    const f = /TrampSkin/.test(mat) ? 1 : /Bouncy/i.test(part) ? 2 : 0;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index;
+    const count = idx ? idx.count : pos.count;
+    for (let i = 0; i < count; i += 3) {
+      a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld);
+      cc.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+      n.subVectors(b, a).cross(tmpV.subVectors(cc, a));
+      const len = n.length();
+      if (len < 1e-9) continue;
+      const t = ny.length;
+      tris.push(a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z);
+      ny.push(n.y / len);
+      const flat = Math.hypot(n.x, n.z) || 1;
+      nxz.push(n.x / flat, n.z / flat); // куда скатываться с крутого склона
+      flag.push(f);
+      const x0 = Math.floor(Math.min(a.x, b.x, cc.x) / RUN.cell), x1 = Math.floor(Math.max(a.x, b.x, cc.x) / RUN.cell);
+      const z0 = Math.floor(Math.min(a.z, b.z, cc.z) / RUN.cell), z1 = Math.floor(Math.max(a.z, b.z, cc.z) / RUN.cell);
+      for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+        const k = ix * 4096 + iz;
+        let list = grid.get(k);
+        if (!list) grid.set(k, (list = []));
+        list.push(t);
+      }
+    }
+  });
+  return { tris: new Float32Array(tris), ny: new Float32Array(ny), nxz: new Float32Array(nxz), flag: new Uint8Array(flag), grid };
+}
+
+// Самая высокая поверхность под точкой (x, z) не выше maxY. По умолчанию — только та, по которой
+// можно идти (не круче ~63°); при падении minNy меньше: на крутой склон тоже приземляемся и съезжаем.
+function groundAt(col, x, z, maxY, minNy = 0.45) {
+  const list = col.grid.get(Math.floor(x / RUN.cell) * 4096 + Math.floor(z / RUN.cell));
+  if (!list) return null;
+  const T = col.tris;
+  let best = -Infinity, bestT = -1;
+  for (const t of list) {
+    if (col.ny[t] < minNy) continue;
+    const i = t * 9;
+    const ax = T[i], az = T[i + 2], bx = T[i + 3], bz = T[i + 5], cx = T[i + 6], cz = T[i + 8];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-9) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+    const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+    if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+    const y = u * T[i + 1] + v * T[i + 4] + (1 - u - v) * T[i + 7];
+    if (y <= maxY && y > best) { best = y; bestT = t; }
+  }
+  return bestT < 0 ? null : { y: best, flag: col.flag[bestT], t: bestT, steep: col.ny[bestT] < 0.45 };
+}
+
+// Есть ли стена на пути из (x0, z0) в (x1, z1) на высоте y (горизонтальный луч).
+function wallBetween(col, x0, z0, x1, z1, y) {
+  let dx = x1 - x0, dz = z1 - z0;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 1e-6) return false;
+  dx /= dist; dz /= dist;
+  const reach = dist + RUN.radius;
+  const ex = x0 + dx * reach, ez = z0 + dz * reach;
+  const cx0 = Math.floor(Math.min(x0, ex) / RUN.cell), cx1 = Math.floor(Math.max(x0, ex) / RUN.cell);
+  const cz0 = Math.floor(Math.min(z0, ez) / RUN.cell), cz1 = Math.floor(Math.max(z0, ez) / RUN.cell);
+  const T = col.tris;
+  for (let ix = cx0; ix <= cx1; ix++) for (let iz = cz0; iz <= cz1; iz++) {
+    const list = col.grid.get(ix * 4096 + iz);
+    if (!list) continue;
+    for (const t of list) {
+      if (Math.abs(col.ny[t]) > 0.7) continue; // пол и потолок стеной не считаем
+      const i = t * 9;
+      // луч (x0, y, z0) + s·(dx, 0, dz) против треугольника (Мёллер — Трумбор)
+      const e1x = T[i + 3] - T[i], e1y = T[i + 4] - T[i + 1], e1z = T[i + 5] - T[i + 2];
+      const e2x = T[i + 6] - T[i], e2y = T[i + 7] - T[i + 1], e2z = T[i + 8] - T[i + 2];
+      const px = -dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y;
+      const det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-9) continue;
+      const tx = x0 - T[i], ty = y - T[i + 1], tz = z0 - T[i + 2];
+      const u = (tx * px + ty * py + tz * pz) / det;
+      if (u < 0 || u > 1) continue;
+      const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+      const v = (dx * qx + dz * qz) / det;
+      if (v < 0 || u + v > 1) continue;
+      const s = (e2x * qx + e2y * qy + e2z * qz) / det;
+      if (s > 0 && s < reach) return true;
+    }
+  }
+  return false;
+}
+
+function startRun() {
+  if (!current?.map || run) return;
+  stopSpin();
+  current.col ||= buildCollision(current.root);
+  const st = current.stats;
+  player.visible = true; press(bPlayer, true);
+  pm.color.set("#7b4dff"); pm.opacity = 1;
+  run = { start: new THREE.Vector3(...st.player), vy: 0, grounded: false, time: 0, phase: 0 };
+  controls.enablePan = false; controls.minDistance = 8; controls.maxDistance = 140;
+  camera.fov = 62; camera.updateProjectionMatrix(); // широкий угол, как в игре: видно, куда бежишь
+  resetRun();
+  document.querySelector("main").classList.add("running");
+  for (const id of ["stick", "bJump", "runHud"]) document.getElementById(id).hidden = false;
+  press(document.getElementById("bRun"), true);
+  canvas.focus();
+}
+
+// Встать на старт: у портала, камера за спиной.
+function resetRun() {
+  const st = current.stats;
+  player.position.copy(run.start);
+  const g = groundAt(current.col, run.start.x, run.start.z, run.start.y + 6);
+  if (g) player.position.y = g.y;
+  Object.assign(run, { vy: 0, grounded: !!g, time: 0 });
+  const dir = new THREE.Vector3(...st.playerLook).sub(player.position).setY(0).normalize();
+  player.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+  controls.target.copy(player.position).setY(player.position.y + 4);
+  // близко за спиной: игрок появляется прямо перед порталом, дальняя камера оказалась бы внутри него
+  camera.position.copy(controls.target).addScaledVector(dir, -19).setY(player.position.y + 12);
+  controls.update();
+}
+
+function stopRun() {
+  if (!run) return;
+  run = null;
+  keys.clear(); stickV.x = stickV.y = 0; jumpHeld = false;
+  pm.color.set("#b8b1c9"); pm.opacity = 0.85;
+  limbs.forEach(l => (l.rotation.x = 0));
+  controls.enablePan = true; controls.minDistance = 0; controls.maxDistance = Infinity;
+  camera.fov = 35; camera.updateProjectionMatrix();
+  document.querySelector("main").classList.remove("running");
+  for (const id of ["stick", "bJump", "runHud"]) document.getElementById(id).hidden = true;
+  press(document.getElementById("bRun"), false);
+  if (current?.map) {
+    player.position.set(...current.stats.player);
+    player.lookAt(new THREE.Vector3(...current.stats.playerLook).setY(current.stats.player[1]));
+    frame("three");
+  }
+}
+
+const fwd = new THREE.Vector3();
+function stepRun(dt) {
+  const col = current.col, p = player.position;
+  const ox = p.x, oy = p.y, oz = p.z;
+  // куда бежать: джойстик или клавиши, относительно камеры
+  let mx = stickV.x, my = stickV.y;
+  if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
+  if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
+  if (keys.has("KeyW") || keys.has("ArrowUp")) my += 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown")) my -= 1;
+  const len = Math.hypot(mx, my);
+  if (len > 1) { mx /= len; my /= len; }
+  fwd.subVectors(controls.target, camera.position).setY(0).normalize();
+  const dx = (fwd.x * my - fwd.z * mx) * RUN.speed * dt, dz = (fwd.z * my + fwd.x * mx) * RUN.speed * dt;
+  const moving = Math.hypot(dx, dz) > 1e-5;
+  if (moving) {
+    const free = (nx, nz) => !wallBetween(col, p.x, p.z, nx, nz, p.y + RUN.step + 0.4) && !wallBetween(col, p.x, p.z, nx, nz, p.y + 4.6);
+    if (free(p.x + dx, p.z + dz)) { p.x += dx; p.z += dz; }
+    else if (free(p.x + dx, p.z)) p.x += dx; // скользим вдоль стены
+    else if (free(p.x, p.z + dz)) p.z += dz;
+    player.rotation.y = Math.atan2(dx, dz);
+    run.time += dt;
+  }
+  // вверх-вниз
+  if (run.grounded) {
+    const g = groundAt(col, p.x, p.z, p.y + RUN.step);
+    if (g && g.y >= p.y - RUN.step) {
+      p.y = g.y;
+      if (g.flag === 1) { run.vy = RUN.trampoline; run.grounded = false; }
+      else if (g.flag === 2 && moving) { run.vy = RUN.bouncy; run.grounded = false; }
+      else if (jumpHeld || keys.has("Space")) { run.vy = RUN.jump; run.grounded = false; }
+    } else run.grounded = false;
+  } else {
+    run.vy -= RUN.gravity * dt;
+    const ny = p.y + run.vy * dt;
+    const g = run.vy <= 0 ? groundAt(col, p.x, p.z, p.y + 0.6, 0.05) : null;
+    if (g && ny <= g.y && g.steep) {
+      // крутой склон (бок желейной горы): не стоим, а съезжаем вниз
+      p.y = g.y; run.vy = -30;
+      p.x += col.nxz[g.t * 2] * 22 * dt; p.z += col.nxz[g.t * 2 + 1] * 22 * dt;
+    } else if (g && ny <= g.y) {
+      p.y = g.y; run.vy = 0; run.grounded = true;
+      if (g.flag === 1) { run.vy = RUN.trampoline; run.grounded = false; }
+      else if (g.flag === 2) { run.vy = RUN.bouncy; run.grounded = false; }
+    } else p.y = ny;
+    if (p.y < -60) resetRun(); // упал за край мира
+  }
+  // руки и ноги
+  run.phase += moving && run.grounded ? dt * 11 : 0;
+  const sw = moving && run.grounded ? Math.sin(run.phase) * 0.9 : run.grounded ? 0 : 0.5;
+  limbs[0].rotation.x = sw; limbs[1].rotation.x = -sw; limbs[2].rotation.x = sw; limbs[3].rotation.x = -sw;
+  // камера едет вместе с фигуркой
+  tmpV.set(p.x - ox, p.y - oy, p.z - oz);
+  camera.position.add(tmpV);
+  controls.target.add(tmpV);
+  document.getElementById("runDist").textContent = Math.round(Math.hypot(p.x - run.start.x, p.z - run.start.z));
+  document.getElementById("runTime").textContent = run.time.toFixed(1).replace(".", ",");
+  document.getElementById("runH").textContent = Math.round(p.y);
+}
+
+addEventListener("keydown", e => {
+  if (!run || e.target.closest?.("input, textarea")) return;
+  if (/^(Key[WASD]|Arrow|Space)/.test(e.code)) { keys.add(e.code); e.preventDefault(); }
+});
+addEventListener("keyup", e => keys.delete(e.code));
+addEventListener("blur", () => keys.clear());
+{
+  const stick = document.getElementById("stick"), knob = stick.firstElementChild;
+  const move = e => {
+    const r = stick.getBoundingClientRect();
+    let x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const k = Math.min(1, 44 / Math.hypot(x, y) || 1);
+    x *= k; y *= k;
+    knob.style.transform = `translate(${x}px, ${y}px)`;
+    stickV.x = x / 44; stickV.y = -y / 44;
+  };
+  const end = () => { knob.style.transform = ""; stickV.x = stickV.y = 0; };
+  stick.addEventListener("pointerdown", e => { stick.setPointerCapture(e.pointerId); move(e); });
+  stick.addEventListener("pointermove", e => { if (stick.hasPointerCapture(e.pointerId)) move(e); });
+  stick.addEventListener("pointerup", end);
+  stick.addEventListener("pointercancel", end);
+  const bJump = document.getElementById("bJump");
+  bJump.addEventListener("pointerdown", e => { bJump.setPointerCapture(e.pointerId); jumpHeld = true; });
+  bJump.addEventListener("pointerup", () => (jumpHeld = false));
+  bJump.addEventListener("pointercancel", () => (jumpHeld = false));
+  bJump.addEventListener("contextmenu", e => e.preventDefault());
+}
+
 const bSpin = document.getElementById("bSpin");
 bSpin.onclick = () => { controls.autoRotate = !controls.autoRotate; press(bSpin, controls.autoRotate); };
 const stopSpin = () => { controls.autoRotate = false; press(bSpin, false); };
@@ -577,8 +870,10 @@ document.getElementById("bSide").onclick = () => { stopSpin(); frame("side"); };
 document.getElementById("bBack").onclick = () => { stopSpin(); frame("back"); };
 document.getElementById("bTop").onclick = () => { stopSpin(); frame("top"); };
 const bPlayer = document.getElementById("bPlayer");
-bPlayer.onclick = () => { player.visible = !player.visible; press(bPlayer, player.visible); stopSpin(); if (!current?.map) frame("three"); };
+bPlayer.onclick = () => { if (run) return; player.visible = !player.visible; press(bPlayer, player.visible); stopSpin(); if (!current?.map) frame("three"); };
 document.getElementById("bEye").onclick = () => { stopSpin(); player.visible = true; press(bPlayer, true); frame("eye"); };
+document.getElementById("bRun").onclick = () => (run ? stopRun() : startRun());
+document.getElementById("bRunReset").onclick = () => { if (run) resetRun(); canvas.focus(); };
 const bLabels = document.getElementById("bLabels");
 bLabels.onclick = () => { labelsOn = !labelsOn; press(bLabels, labelsOn); };
 const bWire = document.getElementById("bWire");
@@ -589,7 +884,15 @@ bWire.onclick = () => {
 };
 canvas.addEventListener("pointerdown", stopSpin);
 
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); updateLabels(); });
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  // На слабом телефоне кадры редкие: считаем бег кусочками не длиннее 1/30 с, чтобы не проскакивать стены.
+  let left = Math.min(clock.getDelta(), 0.15);
+  while (run && current?.col && left > 1e-4) { const dt = Math.min(left, 1 / 30); stepRun(dt); left -= dt; }
+  controls.update();
+  renderer.render(scene, camera);
+  updateLabels();
+});
 buildList();
 </script>
 </body>
